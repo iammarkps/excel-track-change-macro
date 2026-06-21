@@ -98,18 +98,22 @@ Private Function ResolveRange(ByVal addressText As String, _
         Exit Function
     End If
 
-    ' Drop any [Workbook] prefix; the form resolves within the active workbook.
-    bracket = InStr(s, "]")
-    If bracket > 0 Then s = Mid$(s, bracket + 1)
-
     On Error Resume Next
     bang = InStrRev(s, "!")
     If bang > 0 Then
         sheetName = Left$(s, bang - 1)
         cellPart = Mid$(s, bang + 1)
-        If Left$(sheetName, 1) = "'" And Right$(sheetName, 1) = "'" Then
+        ' Address(External:=True) wraps a workbook+sheet that needs quoting as
+        ' '[Book.xlsx]Sheet Name'. Unquote (doubled '' -> ') BEFORE stripping the
+        ' workbook prefix, so both the leading and trailing ' are removed. (Doing
+        ' the [Workbook] strip first would drop only the leading ' and leave a
+        ' trailing one on the sheet name -> "Subscript out of range".)
+        If Len(sheetName) >= 2 And Left$(sheetName, 1) = "'" And Right$(sheetName, 1) = "'" Then
             sheetName = Mid$(sheetName, 2, Len(sheetName) - 2)
+            sheetName = Replace(sheetName, "''", "'")
         End If
+        bracket = InStr(sheetName, "]")
+        If bracket > 0 Then sheetName = Mid$(sheetName, bracket + 1)
         Set ResolveRange = ActiveWorkbook.Worksheets(sheetName).Range(cellPart)
     Else
         Set ResolveRange = ActiveSheet.Range(s)

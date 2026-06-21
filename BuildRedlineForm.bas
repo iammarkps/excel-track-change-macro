@@ -37,47 +37,90 @@ Public Sub BuildRedlineForm()
 
     Set vbProj = Application.VBE.ActiveVBProject
 
-    ' Remove any existing form of this name so re-runs start clean.
-    On Error Resume Next
-    vbProj.VBComponents.Remove vbProj.VBComponents(FORM_NAME)
-    On Error GoTo HandleError
+    ' Remove any existing form of this name so re-runs start clean. Iterate
+    ' rather than index by name: indexing a missing component raises "Subscript
+    ' out of range", which a "Break on All Errors" VBE setting would surface as a
+    ' modal dialog even inside On Error Resume Next (and hang a headless build).
+    Dim existingComp As Object
+    For Each existingComp In vbProj.VBComponents
+        If existingComp.Name = FORM_NAME Then
+            vbProj.VBComponents.Remove existingComp
+            Exit For
+        End If
+    Next existingComp
 
     Set vbComp = vbProj.VBComponents.Add(3)        ' 3 = vbext_ct_MSForm
     vbComp.Name = FORM_NAME
 
-    ' Caption/size are cosmetic and the property names are not present on every
-    ' Excel build, so set them defensively - a miss here must not abort the build.
+    ' Form chrome: a clean white dialog in Office's Segoe UI font. These are
+    ' cosmetic and a few property names vary by Excel build, so set them
+    ' defensively - a miss here must not abort the build.
     On Error Resume Next
     vbComp.Properties("Caption") = "Redline Compare"
-    vbComp.Properties("Width") = 360
-    vbComp.Properties("Height") = 250
+    vbComp.Properties("Width") = 398
+    vbComp.Properties("Height") = 290
+    vbComp.Properties("BackColor") = RGB(255, 255, 255)
+    vbComp.Properties("Font").Name = "Segoe UI"
+    vbComp.Properties("Font").Size = 9
     On Error GoTo HandleError
 
     Set designer = vbComp.designer
 
-    ' Labels
-    AddCtl designer, "Forms.Label.1", "lblOld", "Old range:", 12, 14, 78, 18
-    AddCtl designer, "Forms.Label.1", "lblNew", "New range:", 12, 44, 78, 18
-    AddCtl designer, "Forms.Label.1", "lblOut", "Output range:", 12, 74, 78, 18
+    Dim fraRanges As Object
+    Dim fraOptions As Object
+    Dim lblHint As Object
+    Dim btnOK As Object
+    Dim btnCancel As Object
+    Dim btnPickOld As Object
+    Dim btnPickNew As Object
+    Dim btnPickOut As Object
+    Dim pickGlyph As String
 
-    ' Range text boxes (no caption)
-    AddCtl designer, "Forms.TextBox.1", "txtOld", "", 90, 12, 180, 18
-    AddCtl designer, "Forms.TextBox.1", "txtNew", "", 90, 42, 180, 18
-    AddCtl designer, "Forms.TextBox.1", "txtOut", "", 90, 72, 180, 18
+    ' Grid glyph built from a code point so this .bas stays pure ASCII (a literal
+    ' non-ASCII char can be mangled on import). Echoes Excel's range-select icon.
+    pickGlyph = ChrW(&H25A6)
 
-    ' Pick buttons
-    AddCtl designer, "Forms.CommandButton.1", "btnPickOld", "Pick...", 278, 11, 60, 20
-    AddCtl designer, "Forms.CommandButton.1", "btnPickNew", "Pick...", 278, 41, 60, 20
-    AddCtl designer, "Forms.CommandButton.1", "btnPickOut", "Pick...", 278, 71, 60, 20
+    ' --- Ranges group: label / wide textbox / small range-pick icon per row --
+    Set fraRanges = AddCtl(designer, False, "Forms.Frame.1", "fraRanges", _
+                           "Ranges", 10, 8, 372, 110)
+    AddCtl fraRanges, True, "Forms.Label.1", "lblOld", "Old range:", 10, 22, 72, 14, "O"
+    AddCtl fraRanges, True, "Forms.TextBox.1", "txtOld", "", 86, 20, 252, 18
+    Set btnPickOld = AddCtl(fraRanges, True, "Forms.CommandButton.1", "btnPickOld", pickGlyph, 342, 20, 20, 18)
+    AddCtl fraRanges, True, "Forms.Label.1", "lblNew", "New range:", 10, 52, 72, 14, "N"
+    AddCtl fraRanges, True, "Forms.TextBox.1", "txtNew", "", 86, 50, 252, 18
+    Set btnPickNew = AddCtl(fraRanges, True, "Forms.CommandButton.1", "btnPickNew", pickGlyph, 342, 50, 20, 18)
+    AddCtl fraRanges, True, "Forms.Label.1", "lblOut", "Output range:", 10, 82, 72, 14, "U"
+    AddCtl fraRanges, True, "Forms.TextBox.1", "txtOut", "", 86, 80, 252, 18
+    Set btnPickOut = AddCtl(fraRanges, True, "Forms.CommandButton.1", "btnPickOut", pickGlyph, 342, 80, 20, 18)
 
-    ' Options
-    AddCtl designer, "Forms.OptionButton.1", "optWord", "Word", 90, 104, 80, 18
-    AddCtl designer, "Forms.OptionButton.1", "optChar", "Character", 180, 104, 100, 18
-    AddCtl designer, "Forms.CheckBox.1", "chkCaseSensitive", "Case-sensitive", 90, 128, 150, 18
+    ' The icon buttons have no text label, so give them a hover tip.
+    On Error Resume Next
+    btnPickOld.ControlTipText = "Pick range from sheet"
+    btnPickNew.ControlTipText = "Pick range from sheet"
+    btnPickOut.ControlTipText = "Pick range from sheet"
+    On Error GoTo HandleError
 
-    ' OK / Cancel
-    AddCtl designer, "Forms.CommandButton.1", "btnOK", "OK", 188, 162, 70, 24
-    AddCtl designer, "Forms.CommandButton.1", "btnCancel", "Cancel", 268, 162, 70, 24
+    ' --- Options group -------------------------------------------------------
+    Set fraOptions = AddCtl(designer, False, "Forms.Frame.1", "fraOptions", _
+                            "Options", 10, 124, 372, 84)
+    AddCtl fraOptions, True, "Forms.Label.1", "lblMode", "Comparison:", 10, 22, 76, 14
+    AddCtl fraOptions, True, "Forms.OptionButton.1", "optWord", "Word", 90, 20, 86, 16, "W"
+    AddCtl fraOptions, True, "Forms.OptionButton.1", "optChar", "Character", 184, 20, 130, 16, "H"
+    AddCtl fraOptions, True, "Forms.CheckBox.1", "chkCaseSensitive", "Case-sensitive", 90, 44, 220, 16, "S"
+    Set lblHint = AddCtl(fraOptions, True, "Forms.Label.1", "lblHint", _
+                         "Tip: choose Character for Thai, Chinese, or Japanese.", 90, 64, 272, 14)
+
+    ' --- Default OK / Cancel, bottom-right like a native dialog ---------------
+    Set btnOK = AddCtl(designer, False, "Forms.CommandButton.1", "btnOK", "OK", 226, 218, 74, 24)
+    Set btnCancel = AddCtl(designer, False, "Forms.CommandButton.1", "btnCancel", "Cancel", 306, 218, 74, 24)
+
+    ' Polish that is safe to skip on any build lacking a given property.
+    On Error Resume Next
+    lblHint.ForeColor = RGB(112, 112, 112)
+    lblHint.Font.Italic = True
+    btnOK.Default = True
+    btnCancel.Cancel = True
+    On Error GoTo HandleError
 
     ' Code-behind
     With vbComp.CodeModule
@@ -100,18 +143,38 @@ HandleError:
            vbExclamation, "Form builder"
 End Sub
 
-Private Sub AddCtl(ByVal designer As Object, ByVal progId As String, _
-                   ByVal ctlName As String, ByVal caption As String, _
-                   ByVal leftPos As Single, ByVal topPos As Single, _
-                   ByVal widthPos As Single, ByVal heightPos As Single)
+' Adds one control and returns it. container is the form designer (inFrame
+' False) or a Frame (inFrame True); the two expose different add methods. Font
+' is forced to Segoe UI 9 to match Office. accel, when given, is the keyboard
+' accelerator letter (MSForms uses an Accelerator property, not "&" in the
+' caption); on a label it moves focus to the next control in tab order.
+Private Function AddCtl(ByVal container As Object, ByVal inFrame As Boolean, _
+                        ByVal progId As String, ByVal ctlName As String, _
+                        ByVal caption As String, _
+                        ByVal leftPos As Single, ByVal topPos As Single, _
+                        ByVal widthPos As Single, ByVal heightPos As Single, _
+                        Optional ByVal accel As String = "") As Object
     Dim ctl As Object
-    Set ctl = designer.Controls.Add(progId, ctlName, True)
+    If inFrame Then
+        Set ctl = container.Add(progId, ctlName, True)
+    Else
+        Set ctl = container.Controls.Add(progId, ctlName, True)
+    End If
     ctl.Left = leftPos
     ctl.Top = topPos
     ctl.Width = widthPos
     ctl.Height = heightPos
     If Len(caption) > 0 Then ctl.caption = caption
-End Sub
+
+    ' Font and accelerator are cosmetic; never let them abort the build.
+    On Error Resume Next
+    ctl.Font.Name = "Segoe UI"
+    ctl.Font.Size = 9
+    If Len(accel) > 0 Then ctl.Accelerator = accel
+    On Error GoTo 0
+
+    Set AddCtl = ctl
+End Function
 
 ' The form's code-behind, emitted as one string. Double quotes inside VBA
 ' string literals are written as "" per the language rules.
@@ -189,14 +252,20 @@ Private Function FormCode() As String
     s = s & "        MsgBox ""Please choose the "" & label & "" range."", vbExclamation, ""Redline Compare""" & vbNewLine
     s = s & "        Exit Function" & vbNewLine
     s = s & "    End If" & vbNewLine
-    s = s & "    bracket = InStr(s, ""]"")" & vbNewLine
-    s = s & "    If bracket > 0 Then s = Mid$(s, bracket + 1)" & vbNewLine
-    s = s & "    On Error Resume Next" & vbNewLine
     s = s & "    bang = InStrRev(s, ""!"")" & vbNewLine
+    s = s & "    On Error Resume Next" & vbNewLine
     s = s & "    If bang > 0 Then" & vbNewLine
     s = s & "        sheetName = Left$(s, bang - 1)" & vbNewLine
     s = s & "        cellPart = Mid$(s, bang + 1)" & vbNewLine
-    s = s & "        If Left$(sheetName, 1) = ""'"" And Right$(sheetName, 1) = ""'"" Then sheetName = Mid$(sheetName, 2, Len(sheetName) - 2)" & vbNewLine
+    s = s & "        ' Address(External:=True) wraps a workbook+sheet that needs quoting" & vbNewLine
+    s = s & "        ' as '[Book.xlsx]Sheet Name'. Unquote (doubled '' -> ') before" & vbNewLine
+    s = s & "        ' stripping the workbook, so the leading and trailing ' both go." & vbNewLine
+    s = s & "        If Len(sheetName) >= 2 And Left$(sheetName, 1) = ""'"" And Right$(sheetName, 1) = ""'"" Then" & vbNewLine
+    s = s & "            sheetName = Mid$(sheetName, 2, Len(sheetName) - 2)" & vbNewLine
+    s = s & "            sheetName = Replace(sheetName, ""''"", ""'"")" & vbNewLine
+    s = s & "        End If" & vbNewLine
+    s = s & "        bracket = InStr(sheetName, ""]"")" & vbNewLine
+    s = s & "        If bracket > 0 Then sheetName = Mid$(sheetName, bracket + 1)" & vbNewLine
     s = s & "        Set ResolveRange = ActiveWorkbook.Worksheets(sheetName).Range(cellPart)" & vbNewLine
     s = s & "    Else" & vbNewLine
     s = s & "        Set ResolveRange = ActiveSheet.Range(s)" & vbNewLine
