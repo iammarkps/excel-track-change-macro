@@ -1,1 +1,9 @@
 .DS_Store
+
+# Excel lock files (created when a workbook is open)
+~$*
+
+# Build output: the .xlam is produced by build.ps1 and shipped via releases,
+# not committed to the repo.
+*.xlam
+/dist/
