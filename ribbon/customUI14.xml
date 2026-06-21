@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui">
+  <ribbon>
+    <tabs>
+      <tab idMso="TabReview">
+        <group id="grpCellRedline" label="Cell Redline">
+          <button id="btnRedlineCompare"
+                  label="Redline Compare"
+                  size="large"
+                  imageMso="Strikethrough"
+                  onAction="RibbonCompareCells"
+                  screentip="Compare cells or ranges"
+                  supertip="Create a Word-style redline from an old and a new range, one row or many at once: deletions in red strikethrough, insertions in blue underline."/>
+          <button id="btnRedlineTests"
+                  label="Self-Tests"
+                  size="large"
+                  imageMso="Spelling"
+                  onAction="RibbonRunTests"
+                  screentip="Run the built-in tests"
+                  supertip="Add a worksheet that runs the documented comparison cases and reports pass or fail."/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

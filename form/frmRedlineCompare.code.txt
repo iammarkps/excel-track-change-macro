@@ -1,0 +1,123 @@
+' =====================================================================
+'  Code-behind for the frmRedlineCompare UserForm.
+'
+'  This is NOT a standalone module. Paste it into the form's code window
+'  (right-click the form > View Code) AFTER you have added the controls
+'  described in form/FORM-SETUP.md. All the real work lives in
+'  modTrackChange (RunRedlineBatch / CompareCellsRange); the form only
+'  collects the three ranges and the two options.
+' =====================================================================
+Option Explicit
+
+Private Sub UserForm_Initialize()
+    optWord.Value = True
+    optChar.Value = False
+    chkCaseSensitive.Value = True
+
+    ' Prefill the Old box from the current selection for the common case.
+    On Error Resume Next
+    If TypeName(Selection) = "Range" Then
+        If Selection.Areas.Count = 1 Then
+            txtOld.Text = Selection.Address(External:=True)
+        End If
+    End If
+    On Error GoTo 0
+End Sub
+
+Private Sub btnPickOld_Click()
+    PickInto txtOld, "Select the range containing the OLD text."
+End Sub
+
+Private Sub btnPickNew_Click()
+    PickInto txtNew, "Select the range containing the NEW text."
+End Sub
+
+Private Sub btnPickOut_Click()
+    PickInto txtOut, "Select a separate range for the redline OUTPUT."
+End Sub
+
+' Drag-to-select that works on macOS (RefEdit does not): hide the form, use the
+' range InputBox, write the chosen address back, then re-show the form.
+Private Sub PickInto(ByVal target As MSForms.TextBox, ByVal prompt As String)
+    Dim picked As Range
+
+    Me.Hide
+    On Error Resume Next
+    Set picked = Application.InputBox(Prompt:=prompt, _
+                                      Title:="Redline Compare", Type:=8)
+    On Error GoTo 0
+
+    If Not picked Is Nothing Then
+        target.Text = picked.Address(External:=True)
+    End If
+    Me.Show
+End Sub
+
+Private Sub btnCancel_Click()
+    Unload Me
+End Sub
+
+Private Sub btnOK_Click()
+    Dim oldRng As Range
+    Dim newRng As Range
+    Dim outRng As Range
+    Dim granularity As TrackChangeGranularity
+
+    Set oldRng = ResolveRange(txtOld.Text, "old")
+    If oldRng Is Nothing Then Exit Sub
+    Set newRng = ResolveRange(txtNew.Text, "new")
+    If newRng Is Nothing Then Exit Sub
+    Set outRng = ResolveRange(txtOut.Text, "output")
+    If outRng Is Nothing Then Exit Sub
+
+    If optChar.Value Then
+        granularity = tcCharacter
+    Else
+        granularity = tcWord
+    End If
+
+    Me.Hide
+    RunRedlineBatch oldRng, newRng, outRng, granularity, chkCaseSensitive.Value
+    Unload Me
+End Sub
+
+' Turns an address (possibly "Sheet!$A$2:$A$4" or "[Book]Sheet!...") into a
+' Range, showing a message and returning Nothing if it cannot be resolved.
+Private Function ResolveRange(ByVal addressText As String, _
+                              ByVal label As String) As Range
+    Dim s As String
+    Dim sheetName As String
+    Dim cellPart As String
+    Dim bracket As Long
+    Dim bang As Long
+
+    s = Trim$(addressText)
+    If Len(s) = 0 Then
+        MsgBox "Please choose the " & label & " range.", _
+               vbExclamation, "Redline Compare"
+        Exit Function
+    End If
+
+    ' Drop any [Workbook] prefix; the form resolves within the active workbook.
+    bracket = InStr(s, "]")
+    If bracket > 0 Then s = Mid$(s, bracket + 1)
+
+    On Error Resume Next
+    bang = InStrRev(s, "!")
+    If bang > 0 Then
+        sheetName = Left$(s, bang - 1)
+        cellPart = Mid$(s, bang + 1)
+        If Left$(sheetName, 1) = "'" And Right$(sheetName, 1) = "'" Then
+            sheetName = Mid$(sheetName, 2, Len(sheetName) - 2)
+        End If
+        Set ResolveRange = ActiveWorkbook.Worksheets(sheetName).Range(cellPart)
+    Else
+        Set ResolveRange = ActiveSheet.Range(s)
+    End If
+    On Error GoTo 0
+
+    If ResolveRange Is Nothing Then
+        MsgBox "The " & label & " range '" & addressText & "' is not valid.", _
+               vbExclamation, "Redline Compare"
+    End If
+End Function
